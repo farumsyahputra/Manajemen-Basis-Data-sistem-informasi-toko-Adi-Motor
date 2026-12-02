@@ -1,25 +1,35 @@
 <?php
-include '../config/koneksi.php';
+require_once __DIR__ . '/../config/auth.php';
+require_post_csrf();
+require_once __DIR__ . '/../config/koneksi.php';
 
-if (isset($_GET['NoFaktur']) && isset($_GET['KodeBarang'])) {
-    $NoFaktur = mysqli_real_escape_string($conn, $_GET['NoFaktur']);
-    $KodeBarang = mysqli_real_escape_string($conn, $_GET['KodeBarang']);
+$NoFaktur   = post_str('NoFaktur');
+$KodeBarang = post_str('KodeBarang');
+$isTambahMode = faktur_is_draft_mode($NoFaktur, post_str('mode'));
 
-    // Ambil subtotal (HargaJumlah) dari record yang akan dihapus
-    $query = mysqli_query($conn, "SELECT HargaJumlah FROM detail_faktur WHERE NoFaktur='$NoFaktur' AND KodeBarang='$KodeBarang'");
-    if(mysqli_num_rows($query) > 0){
-        $data = mysqli_fetch_array($query);
-        $hargaJumlah = $data['HargaJumlah'];
-
-        // Hapus detail barang
-        mysqli_query($conn, "DELETE FROM detail_faktur WHERE NoFaktur='$NoFaktur' AND KodeBarang='$KodeBarang'");
-
-        // Kurangi Total di faktur
-        mysqli_query($conn, "UPDATE faktur SET Total = Total - $hargaJumlah WHERE NoFaktur='$NoFaktur'");
-    }
-
-    header("location:fakturdetaillihat.php?NoFaktur=$NoFaktur");
-} else {
-    header("location:fakturlihat.php");
+if ($NoFaktur === '' || $KodeBarang === '') {
+    redirect('fakturlihat.php');
 }
-?>
+
+try {
+    db_transaction($conn, static function (mysqli $conn) use ($NoFaktur, $KodeBarang): void {
+        $stmt = mysqli_prepare($conn, 'DELETE FROM detail_faktur WHERE NoFaktur = ? AND KodeBarang = ?');
+        mysqli_stmt_bind_param($stmt, 'ss', $NoFaktur, $KodeBarang);
+        if (!mysqli_stmt_execute($stmt)) {
+            $err = mysqli_stmt_error($stmt);
+            mysqli_stmt_close($stmt);
+            throw new RuntimeException($err);
+        }
+        mysqli_stmt_close($stmt);
+
+        if (!faktur_recalculate_total($conn, $NoFaktur)) {
+            throw new RuntimeException('Gagal memperbarui total faktur.');
+        }
+    });
+    flash_set('success', 'Item barang berhasil dihapus dari faktur.');
+} catch (Throwable $e) {
+    error_log('[TokoAdiMotor] Hapus detail faktur gagal: ' . $e->getMessage());
+    flash_set('error', 'Gagal menghapus item barang dari faktur.');
+}
+
+redirect(faktur_detail_url($NoFaktur, $isTambahMode));

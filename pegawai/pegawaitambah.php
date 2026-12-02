@@ -1,100 +1,114 @@
 <?php
-// Proses simpan data - HARUS di atas sebelum output HTML
-if (isset($_POST['proses'])){
-    include '../config/koneksi.php';
-    $id   = $_POST['idpegawai'];
-    $nama = $_POST['NamaPegawai'];
-    $ttd  = '';
+require_once __DIR__ . '/../config/auth.php';
+require_once __DIR__ . '/../config/koneksi.php';
+require_once __DIR__ . '/../config/upload_ttd.php';
 
-    // Proses upload file JPG tanda tangan
-    if (isset($_FILES['TTD_file']) && $_FILES['TTD_file']['error'] === UPLOAD_ERR_OK) {
-        $ext     = strtolower(pathinfo($_FILES['TTD_file']['name'], PATHINFO_EXTENSION));
-        $allowed = ['jpg', 'jpeg', 'png'];
-        if (in_array($ext, $allowed)) {
-            // Hitung jumlah file yang sudah ada di folder TTD → buat nomor urut
-            $folder    = '../ASSET/TTD/';
-            $fileList  = glob($folder . '*');
-            $urutan    = count($fileList) + 1;
-            $namaFile  = str_pad($urutan, 4, '0', STR_PAD_LEFT) . '_' . strtoupper($ext);
-            // Jika nama sudah ada (tabrakan), tambah sampai unik
-            while (file_exists($folder . $namaFile)) {
-                $urutan++;
-                $namaFile = str_pad($urutan, 4, '0', STR_PAD_LEFT) . '_' . strtoupper($ext);
+$error = '';
+$id    = '';
+$nama  = '';
+
+if (isset($_POST['proses'])) {
+    csrf_require();
+
+    $id   = post_str('idpegawai');
+    $nama = post_str('NamaPegawai');
+
+    if ($id === '' || $nama === '') {
+        $error = 'ID pegawai dan nama pegawai wajib diisi.';
+    } elseif (strlen($id) > 10) {
+        $error = 'ID pegawai maksimal 10 karakter.';
+    } elseif (strlen($nama) > 100) {
+        $error = 'Nama pegawai maksimal 100 karakter.';
+    } else {
+        [$ttdBaru, $error] = ttd_handle_upload('TTD_file');
+        $ttd = $ttdBaru ?? '';
+
+        if ($error === '') {
+            $stmt = mysqli_prepare($conn, 'INSERT INTO pegawai (idpegawai, NamaPegawai, TTD_Digital_Pegawai) VALUES (?, ?, ?)');
+            mysqli_stmt_bind_param($stmt, 'sss', $id, $nama, $ttd);
+            $ok    = mysqli_stmt_execute($stmt);
+            $errno = mysqli_stmt_errno($stmt);
+            if (!$ok) {
+                error_log('[TokoAdiMotor] Simpan pegawai gagal: ' . mysqli_stmt_error($stmt));
+                if ($ttdBaru !== null) {
+                    ttd_delete($ttdBaru); // jangan tinggalkan file yatim
+                }
             }
-            move_uploaded_file($_FILES['TTD_file']['tmp_name'], $folder . $namaFile);
-            $ttd = $namaFile;
+            mysqli_stmt_close($stmt);
+
+            if ($ok) {
+                flash_set('success', 'Data pegawai berhasil ditambahkan.');
+                redirect('pegawailihat.php');
+            }
+            $error = ($errno === 1062)
+                ? 'ID pegawai "' . $id . '" sudah terdaftar. Gunakan ID lain.'
+                : 'Gagal menyimpan data pegawai. Silakan coba lagi.';
         }
     }
-
-    mysqli_query($conn, "INSERT INTO pegawai (idpegawai, NamaPegawai, TTD_Digital_Pegawai) VALUES('$id','$nama','$ttd')");
-    header("location:pegawailihat.php");
-    exit;
 }
+
+include __DIR__ . '/../config/sidebar.php';
+render_topbar('Form Tambah Pegawai', ['Pegawai', 'Tambah Pegawai']);
 ?>
-<?php include '../config/sidebar.php'; ?>
-<!-- TOPBAR -->
-<div class="topbar">
-    <div>
-        <div class="topbar-breadcrumb">
-            <span class="bc-app">Pegawai</span>
-            <span class="bc-sep"><i class="fas fa-chevron-right" style="font-size:9px"></i></span>
-            <span class="bc-current">Tambah Pegawai</span>
-        </div>
-        <div class="topbar-title">Form Tambah Pegawai</div>
-    </div>
-    <div class="topbar-clock"><i class="fas fa-clock"></i><span id="live-clock">00:00:00</span></div>
-</div>
+
 <div class="page-body">
-    <div class="card" style="max-width:520px;">
+    <div class="card form-card">
         <div class="card-header">
-            <span class="card-title"><i class="fas fa-user-plus" style="color:#f97316;margin-right:8px;"></i>Data Pegawai Baru</span>
+            <span class="card-title"><i class="fas fa-user-plus" style="color: #f97316;"></i> Data Pegawai Baru</span>
         </div>
-        <div style="padding:24px;">
+        <div class="card-body-padded">
+            <?php render_error_alert($error); ?>
+
             <form action="" method="post" enctype="multipart/form-data">
+                <?php echo csrf_field(); ?>
                 <div class="form-group">
-                    <label class="form-label">ID Pegawai</label>
-                    <input type="text" name="idpegawai" class="form-control" placeholder="Contoh: PG001" required>
+                    <label class="form-label" for="idpegawai">ID Pegawai</label>
+                    <input type="text" id="idpegawai" name="idpegawai" class="form-control"
+                           maxlength="10" value="<?php echo e($id); ?>" placeholder="Contoh: E001" required>
                 </div>
                 <div class="form-group">
-                    <label class="form-label">Nama Pegawai</label>
-                    <input type="text" name="NamaPegawai" class="form-control" placeholder="Nama lengkap pegawai" required>
+                    <label class="form-label" for="NamaPegawai">Nama Pegawai</label>
+                    <input type="text" id="NamaPegawai" name="NamaPegawai" class="form-control"
+                           maxlength="100" value="<?php echo e($nama); ?>" placeholder="Nama lengkap pegawai" required>
                 </div>
                 <div class="form-group">
-                    <label class="form-label">TTD Digital
-                        <span style="font-size:11px;color:#94a3b8;">(Upload file JPG/PNG — nama file otomatis dibuat)</span>
+                    <label class="form-label" for="TTD_file">
+                        TTD Digital
+                        <span class="form-hint">(JPG/PNG, maks 2 MB — nama file dibuat acak otomatis)</span>
                     </label>
-                    <input type="file" name="TTD_file" id="TTD_file" class="form-control"
-                           accept=".jpg,.jpeg,.png"
-                           onchange="tampilkanNamaFile(this)"
-                           style="padding:6px 10px;">
-                    <div id="info-namafile" style="margin-top:8px;display:none;">
-                        <span style="font-size:11px;color:#64748b;">Nama file yang akan disimpan: </span>
-                        <span id="label-namafile"
-                              style="font-size:12px;font-weight:700;color:#f97316;font-family:monospace;background:#fff7ed;padding:2px 8px;border-radius:4px;border:1px solid #fed7aa;"></span>
-                        <span style="font-size:10px;color:#94a3b8;display:block;margin-top:3px;">* Nomor urut akhir ditentukan saat disimpan</span>
+                    <input type="file" name="TTD_file" id="TTD_file" class="form-control form-control-file"
+                           accept=".jpg,.jpeg,.png" onchange="tampilkanNamaFile(this)">
+                    <div id="info-namafile" class="ttd-preview-box">
+                        <span class="form-hint">File dipilih: </span>
+                        <span id="label-namafile" class="ttd-preview-badge"></span>
                     </div>
                 </div>
                 <div class="form-actions">
-                    <button type="submit" name="proses" class="btn btn-primary"><i class="fas fa-save"></i> Simpan</button>
-                    <a href="pegawailihat.php" class="btn btn-secondary"><i class="fas fa-arrow-left"></i> Kembali</a>
+                    <button type="submit" name="proses" class="btn btn-primary">
+                        <i class="fas fa-save"></i> Simpan
+                    </button>
+                    <a href="pegawailihat.php" class="btn btn-secondary">
+                        <i class="fas fa-arrow-left"></i> Kembali
+                    </a>
                 </div>
             </form>
         </div>
     </div>
 </div>
-</div><!-- end main-content -->
+
 <script>
 function tampilkanNamaFile(input) {
-    var infoDiv = document.getElementById('info-namafile');
-    var label   = document.getElementById('label-namafile');
+    const infoDiv = document.getElementById('info-namafile');
+    const label = document.getElementById('label-namafile');
     if (input.files && input.files[0]) {
-        var ext = input.files[0].name.split('.').pop().toUpperCase();
-        label.textContent = 'XXXX_' + ext;
+        const file = input.files[0];
+        const sizeKb = Math.max(1, Math.round(file.size / 1024));
+        label.textContent = file.name + ' (' + sizeKb + ' KB)';
         infoDiv.style.display = 'block';
     } else {
         infoDiv.style.display = 'none';
     }
 }
 </script>
-</body>
-</html>
+
+<?php include __DIR__ . '/../config/footer.php'; ?>

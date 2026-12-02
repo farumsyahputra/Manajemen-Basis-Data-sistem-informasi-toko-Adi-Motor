@@ -1,109 +1,101 @@
 <?php
-session_start();
-if($_SESSION['status'] != 'login'){ header("location:login.php"); exit; }
-include 'config/koneksi.php';
+require_once __DIR__ . '/config/auth.php';
+require_once __DIR__ . '/config/koneksi.php';
 
-// Count stats
-$totalPegawai   = mysqli_fetch_row(mysqli_query($conn, "SELECT COUNT(*) FROM pegawai"))[0];
-$totalPelanggan = mysqli_fetch_row(mysqli_query($conn, "SELECT COUNT(*) FROM pelanggan"))[0];
-$totalBarang    = mysqli_fetch_row(mysqli_query($conn, "SELECT COUNT(*) FROM barang"))[0];
-$totalFaktur    = mysqli_fetch_row(mysqli_query($conn, "SELECT COUNT(*) FROM faktur"))[0];
+function count_rows(mysqli $conn, string $table): int
+{
+    $allowed = ['pegawai', 'pelanggan', 'barang', 'faktur'];
+    if (!in_array($table, $allowed, true)) {
+        return 0;
+    }
+    $res = mysqli_query($conn, "SELECT COUNT(*) FROM `{$table}`");
+    if (!$res) {
+        return 0;
+    }
+    $row = mysqli_fetch_row($res);
+    return (int)($row[0] ?? 0);
+}
+
+$stats = [
+    [
+        'label' => 'Pegawai',
+        'value' => count_rows($conn, 'pegawai'),
+        'sub'   => 'Total data pegawai',
+        'icon'  => 'fa-user-tie',
+        'color' => '#f97316',
+        'bg'    => '#fff7ed',
+    ],
+    [
+        'label' => 'Pelanggan',
+        'value' => count_rows($conn, 'pelanggan'),
+        'sub'   => 'Total data pelanggan',
+        'icon'  => 'fa-users',
+        'color' => '#22c55e',
+        'bg'    => '#f0fdf4',
+    ],
+    [
+        'label' => 'Barang',
+        'value' => count_rows($conn, 'barang'),
+        'sub'   => 'Total data barang',
+        'icon'  => 'fa-box',
+        'color' => '#3b82f6',
+        'bg'    => '#eff6ff',
+    ],
+    [
+        'label' => 'Faktur',
+        'value' => count_rows($conn, 'faktur'),
+        'sub'   => 'Total transaksi faktur',
+        'icon'  => 'fa-file-invoice',
+        'color' => '#a855f7',
+        'bg'    => '#fdf4ff',
+    ],
+];
+
+include __DIR__ . '/config/sidebar.php';
+render_topbar('Selamat Datang!', ['Application', 'Dashboard Overview']);
 ?>
-<?php include 'config/sidebar.php'; ?>
-<!-- TOPBAR -->
-<div class="topbar">
-    <div>
-        <div class="topbar-breadcrumb">
-            <span class="bc-app">Application</span>
-            <span class="bc-sep"><i class="fas fa-chevron-right" style="font-size:9px"></i></span>
-            <span class="bc-current">Dashboard Overview</span>
-        </div>
-        <div class="topbar-title">Selamat Datang!</div>
-    </div>
-    <div class="topbar-clock">
-        <i class="fas fa-clock"></i>
-        <span id="live-clock">00:00:00</span>
-    </div>
-</div>
 
-<!-- PAGE BODY -->
 <div class="page-body">
-
-    <!-- STATS CARDS -->
-    <div style="display:grid; grid-template-columns: repeat(4,1fr); gap:16px; margin-bottom:24px;">
-        <div class="stat-card" style="background:#fff; border-radius:12px; padding:20px; box-shadow:0 1px 3px rgba(0,0,0,.06);">
-            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:14px;">
-                <span style="font-size:12px; font-weight:600; color:#64748b; text-transform:uppercase; letter-spacing:.5px;">Pegawai</span>
-                <div style="width:36px;height:36px;background:#fff7ed;border-radius:10px;display:flex;align-items:center;justify-content:center;">
-                    <i class="fas fa-user-tie" style="color:#f97316;font-size:15px;"></i>
+    <div class="stat-grid">
+        <?php foreach ($stats as $item): ?>
+            <div class="stat-card">
+                <div class="stat-head">
+                    <span class="stat-label"><?php echo e($item['label']); ?></span>
+                    <div class="stat-icon" style="background: <?php echo e($item['bg']); ?>;">
+                        <i class="fas <?php echo e($item['icon']); ?>" style="color: <?php echo e($item['color']); ?>;"></i>
+                    </div>
                 </div>
+                <div class="stat-value"><?php echo $item['value']; ?></div>
+                <div class="stat-sub"><?php echo e($item['sub']); ?></div>
             </div>
-            <div style="font-size:32px; font-weight:700; color:#0f172a;"><?php echo $totalPegawai; ?></div>
-            <div style="font-size:11px; color:#94a3b8; margin-top:4px;">Total data pegawai</div>
-        </div>
-
-        <div class="stat-card" style="background:#fff; border-radius:12px; padding:20px; box-shadow:0 1px 3px rgba(0,0,0,.06);">
-            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:14px;">
-                <span style="font-size:12px; font-weight:600; color:#64748b; text-transform:uppercase; letter-spacing:.5px;">Pelanggan</span>
-                <div style="width:36px;height:36px;background:#f0fdf4;border-radius:10px;display:flex;align-items:center;justify-content:center;">
-                    <i class="fas fa-users" style="color:#22c55e;font-size:15px;"></i>
-                </div>
-            </div>
-            <div style="font-size:32px; font-weight:700; color:#0f172a;"><?php echo $totalPelanggan; ?></div>
-            <div style="font-size:11px; color:#94a3b8; margin-top:4px;">Total data pelanggan</div>
-        </div>
-
-        <div class="stat-card" style="background:#fff; border-radius:12px; padding:20px; box-shadow:0 1px 3px rgba(0,0,0,.06);">
-            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:14px;">
-                <span style="font-size:12px; font-weight:600; color:#64748b; text-transform:uppercase; letter-spacing:.5px;">Barang</span>
-                <div style="width:36px;height:36px;background:#eff6ff;border-radius:10px;display:flex;align-items:center;justify-content:center;">
-                    <i class="fas fa-box" style="color:#3b82f6;font-size:15px;"></i>
-                </div>
-            </div>
-            <div style="font-size:32px; font-weight:700; color:#0f172a;"><?php echo $totalBarang; ?></div>
-            <div style="font-size:11px; color:#94a3b8; margin-top:4px;">Total data barang</div>
-        </div>
-
-        <div class="stat-card" style="background:#fff; border-radius:12px; padding:20px; box-shadow:0 1px 3px rgba(0,0,0,.06);">
-            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:14px;">
-                <span style="font-size:12px; font-weight:600; color:#64748b; text-transform:uppercase; letter-spacing:.5px;">Faktur</span>
-                <div style="width:36px;height:36px;background:#fdf4ff;border-radius:10px;display:flex;align-items:center;justify-content:center;">
-                    <i class="fas fa-file-invoice" style="color:#a855f7;font-size:15px;"></i>
-                </div>
-            </div>
-            <div style="font-size:32px; font-weight:700; color:#0f172a;"><?php echo $totalFaktur; ?></div>
-            <div style="font-size:11px; color:#94a3b8; margin-top:4px;">Total transaksi faktur</div>
-        </div>
+        <?php endforeach; ?>
     </div>
 
-    <!-- WELCOME BANNER -->
-    <div style="background:#fff; border-radius:12px; padding:48px 32px; text-align:center; box-shadow:0 1px 3px rgba(0,0,0,.06); margin-bottom:24px;">
-        <h2 style="font-size:24px; font-weight:700; color:#0f172a; margin-bottom:10px;">
-            Sistem Manajemen <span style="color:#f97316;">Bengkel</span>
+    <div class="welcome-card">
+        <h2 class="welcome-title">
+            Sistem Manajemen <span>Bengkel</span>
         </h2>
-        <p style="color:#64748b; font-size:14px; max-width:400px; margin:0 auto 28px;">
+        <p class="welcome-desc">
             Selamat datang kembali, Admin. Mulai kelola data bengkel Kamu hari ini dengan lebih mudah dan efisien.
         </p>
-        <div style="display:flex; gap:16px; justify-content:center; flex-wrap:wrap;">
-            <a href="faktur/fakturlihat.php" style="display:flex;flex-direction:column;align-items:center;gap:8px;padding:20px 28px;border-radius:12px;background:#eff6ff;text-decoration:none;min-width:130px;transition:transform .2s;" onmouseover="this.style.transform='translateY(-2px)'" onmouseout="this.style.transform='translateY(0)'">
-                <i class="fas fa-file-invoice-dollar" style="font-size:22px;color:#3b82f6;"></i>
-                <span style="font-size:13px;font-weight:600;color:#1d4ed8;">Buat Transaksi</span>
-                <span style="font-size:10px;color:#93c5fd;">Catat penjualan baru</span>
+        <div class="quick-actions">
+            <a href="faktur/fakturlihat.php" class="quick-link" style="background: #eff6ff;">
+                <i class="fas fa-file-invoice-dollar" style="color: #3b82f6;"></i>
+                <span class="quick-link-title" style="color: #1d4ed8;">Buat Transaksi</span>
+                <span class="quick-link-sub" style="color: #60a5fa;">Catat penjualan baru</span>
             </a>
-            <a href="barang/baranglihat.php" style="display:flex;flex-direction:column;align-items:center;gap:8px;padding:20px 28px;border-radius:12px;background:#fff7ed;text-decoration:none;min-width:130px;transition:transform .2s;" onmouseover="this.style.transform='translateY(-2px)'" onmouseout="this.style.transform='translateY(0)'">
-                <i class="fas fa-boxes-stacked" style="font-size:22px;color:#f97316;"></i>
-                <span style="font-size:13px;font-weight:600;color:#c2410c;">Data Barang</span>
-                <span style="font-size:10px;color:#fdba74;">Kelola stok sparepart</span>
+            <a href="barang/baranglihat.php" class="quick-link" style="background: #fff7ed;">
+                <i class="fas fa-boxes-stacked" style="color: #f97316;"></i>
+                <span class="quick-link-title" style="color: #c2410c;">Data Barang</span>
+                <span class="quick-link-sub" style="color: #fb923c;">Kelola stok sparepart</span>
             </a>
-            <a href="pelanggan/pelangganlihat.php" style="display:flex;flex-direction:column;align-items:center;gap:8px;padding:20px 28px;border-radius:12px;background:#f0fdf4;text-decoration:none;min-width:130px;transition:transform .2s;" onmouseover="this.style.transform='translateY(-2px)'" onmouseout="this.style.transform='translateY(0)'">
-                <i class="fas fa-user-group" style="font-size:22px;color:#22c55e;"></i>
-                <span style="font-size:13px;font-weight:600;color:#15803d;">Pelanggan</span>
-                <span style="font-size:10px;color:#86efac;">Kelola data pelanggan</span>
+            <a href="pelanggan/pelangganlihat.php" class="quick-link" style="background: #f0fdf4;">
+                <i class="fas fa-user-group" style="color: #22c55e;"></i>
+                <span class="quick-link-title" style="color: #15803d;">Pelanggan</span>
+                <span class="quick-link-sub" style="color: #4ade80;">Kelola data pelanggan</span>
             </a>
         </div>
     </div>
-
 </div>
-</div><!-- end main-content -->
-</body>
-</html>
+
+<?php include __DIR__ . '/config/footer.php'; ?>

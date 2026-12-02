@@ -1,90 +1,134 @@
 <?php
-include '../config/koneksi.php';
+require_once __DIR__ . '/../config/auth.php';
+require_once __DIR__ . '/../config/koneksi.php';
 
-// Cek parameter
-if (!isset($_GET['NoFaktur'])) {
-    header("location:fakturlihat.php");
-    exit;
+$NoFaktur = get_str('NoFaktur');
+if (!faktur_exists($conn, $NoFaktur)) {
+    flash_set('error', 'Data faktur tidak ditemukan.');
+    redirect('fakturlihat.php');
 }
-$NoFaktur = mysqli_real_escape_string($conn, $_GET['NoFaktur']);
 
-if (isset($_POST['proses'])){
-    $kodeBarang = $_POST['KodeBarang'];
-    $jumlahBarang = (int)$_POST['JumlahBarang'];
-    
-    // Ambil Harga Satuan dari tabel barang
-    $qBarang = mysqli_query($conn, "SELECT HargaSatuan FROM barang WHERE KodeBarang = '$kodeBarang'");
-    $bData = mysqli_fetch_array($qBarang);
-    $hargaSatuan = $bData['HargaSatuan'];
-    
-    // Hitung subtotal (HargaJumlah)
-    $hargaJumlah = $hargaSatuan * $jumlahBarang;
-    
-    // Insert ke detail_faktur
-    // Kita gunakan REPLACE INTO atau INSERT INTO .. ON DUPLICATE KEY UPDATE jika ingin menumpuk
-    // Namun desain awal database mungkin akan error jika KodeBarang sama dimasukkan 2x karna primary key nya (NoFaktur, KodeBarang).
-    // Kita gunakan cek apakah sudah ada
-    $cek = mysqli_query($conn, "SELECT * FROM detail_faktur WHERE NoFaktur='$NoFaktur' AND KodeBarang='$kodeBarang'");
-    if(mysqli_num_rows($cek) > 0){
-        // Jika sudah ada, tambahkan jumlah dan hargajumlah
-        $ex = mysqli_fetch_array($cek);
-        $newJml = $ex['JumlahBarang'] + $jumlahBarang;
-        $newHrg = $ex['HargaJumlah'] + $hargaJumlah;
-        mysqli_query($conn, "UPDATE detail_faktur SET JumlahBarang='$newJml', HargaJumlah='$newHrg' WHERE NoFaktur='$NoFaktur' AND KodeBarang='$kodeBarang'");
+$isTambahMode = faktur_is_draft_mode($NoFaktur);
+$backUrl      = faktur_detail_url($NoFaktur, $isTambahMode);
+
+$error        = '';
+$kodeBarang   = '';
+$jumlahBarang = '';
+
+if (isset($_POST['proses'])) {
+    csrf_require();
+
+    $kodeBarang   = post_str('KodeBarang');
+    $jumlahRaw    = post_str('JumlahBarang');
+    $jumlahBarang = is_numeric($jumlahRaw) ? (int)$jumlahRaw : 0;
+
+    if ($kodeBarang === '') {
+        $error = 'Barang wajib dipilih.';
+    } elseif ($jumlahBarang < 1) {
+        $error = 'Jumlah barang minimal 1.';
     } else {
-        mysqli_query($conn, "INSERT INTO detail_faktur (NoFaktur, KodeBarang, JumlahBarang, HargaJumlah) VALUES ('$NoFaktur', '$kodeBarang', '$jumlahBarang', '$hargaJumlah')");
+        $stmt = mysqli_prepare($conn, 'SELECT HargaSatuan FROM barang WHERE KodeBarang = ?');
+        mysqli_stmt_bind_param($stmt, 's', $kodeBarang);
+        mysqli_stmt_execute($stmt);
+        $bData = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+        mysqli_stmt_close($stmt);
+
+        if (!$bData) {
+            $error = 'Data barang yang dipilih tidak ditemukan.';
+        } else {
+            $hargaSatuan = (int)$bData['HargaSatuan'];
+            $hargaJumlah = $hargaSatuan * $jumlahBarang;
+
+            try {
+                db_transaction($conn, static function (mysqli $conn) use ($NoFaktur, $kodeBarang, $jumlahBarang, $hargaJumlah): void {
+                    $stmt = mysqli_prepare($conn, 'SELECT JumlahBarang, HargaJumlah FROM detail_faktur WHERE NoFaktur = ? AND KodeBarang = ?');
+                    mysqli_stmt_bind_param($stmt, 'ss', $NoFaktur, $kodeBarang);
+                    mysqli_stmt_execute($stmt);
+                    $existing = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+                    mysqli_stmt_close($stmt);
+
+                    if ($existing) {
+                        $newJml = (int)$existing['JumlahBarang'] + $jumlahBarang;
+                        $newHrg = (int)$existing['HargaJumlah'] + $hargaJumlah;
+                        $stmt = mysqli_prepare($conn, 'UPDATE detail_faktur SET JumlahBarang = ?, HargaJumlah = ? WHERE NoFaktur = ? AND KodeBarang = ?');
+                        mysqli_stmt_bind_param($stmt, 'iiss', $newJml, $newHrg, $NoFaktur, $kodeBarang);
+                    } else {
+                        $stmt = mysqli_prepare($conn, 'INSERT INTO detail_faktur (NoFaktur, KodeBarang, JumlahBarang, HargaJumlah) VALUES (?, ?, ?, ?)');
+                        mysqli_stmt_bind_param($stmt, 'ssii', $NoFaktur, $kodeBarang, $jumlahBarang, $hargaJumlah);
+                    }
+
+                    if (!mysqli_stmt_execute($stmt)) {
+                        $err = mysqli_stmt_error($stmt);
+                        mysqli_stmt_close($stmt);
+                        throw new RuntimeException($err);
+                    }
+                    mysqli_stmt_close($stmt);
+
+                    if (!faktur_recalculate_total($conn, $NoFaktur)) {
+                        throw new RuntimeException('Gagal memperbarui total faktur.');
+                    }
+                });
+
+                flash_set('success', 'Item barang berhasil ditambahkan ke faktur.');
+                redirect($backUrl);
+            } catch (Throwable $e) {
+                error_log('[TokoAdiMotor] Simpan detail faktur gagal: ' . $e->getMessage());
+                $error = 'Gagal menambahkan barang ke faktur. Silakan coba lagi.';
+            }
+        }
     }
-    
-    // Update Total di tabel faktur
-    mysqli_query($conn, "UPDATE faktur SET Total = Total + $hargaJumlah WHERE NoFaktur = '$NoFaktur'");
-    
-    header("location:fakturdetaillihat.php?NoFaktur=$NoFaktur");
-    exit;
+
+    $jumlahBarang = $jumlahRaw;
 }
+
+$qBrg       = mysqli_query($conn, 'SELECT KodeBarang, NamaBarang, HargaSatuan FROM barang ORDER BY NamaBarang ASC');
+$barangList = $qBrg ? mysqli_fetch_all($qBrg, MYSQLI_ASSOC) : [];
+
+include __DIR__ . '/../config/sidebar.php';
+render_topbar('Tambah Barang', ['Faktur', 'Detail Faktur', 'Tambah Barang']);
 ?>
-<?php include '../config/sidebar.php'; ?>
-<div class="topbar">
-    <div>
-        <div class="topbar-breadcrumb">
-            <span class="bc-app">Faktur</span>
-            <span class="bc-sep"><i class="fas fa-chevron-right" style="font-size:9px"></i></span>
-            <span class="bc-current">Detail Faktur</span>
-        </div>
-        <div class="topbar-title">Tambah Barang</div>
-    </div>
-    <div class="topbar-clock"><i class="fas fa-clock"></i><span id="live-clock">00:00:00</span></div>
-</div>
+
 <div class="page-body">
-    <div class="card" style="max-width:520px;">
+    <div class="card form-card">
         <div class="card-header">
-            <span class="card-title"><i class="fas fa-cart-plus" style="color:#22c55e;margin-right:8px;"></i>Tambah Item ke Nota: <?php echo $NoFaktur; ?></span>
+            <span class="card-title">
+                <i class="fas fa-cart-plus" style="color: #22c55e;"></i>
+                Tambah Item ke Nota: <?php echo e($NoFaktur); ?>
+            </span>
         </div>
-        <div style="padding:24px;">
+        <div class="card-body-padded">
+            <?php render_error_alert($error); ?>
+
             <form action="" method="post">
+                <?php echo csrf_field(); ?>
                 <div class="form-group">
-                    <label class="form-label">Pilih Barang</label>
-                    <select name="KodeBarang" class="form-control" required>
+                    <label class="form-label" for="KodeBarang">Pilih Barang</label>
+                    <select id="KodeBarang" name="KodeBarang" class="form-control" required>
                         <option value="">-- Pilih Barang --</option>
-                        <?php
-                        $qBrg = mysqli_query($conn, "SELECT KodeBarang, NamaBarang, HargaSatuan FROM barang ORDER BY NamaBarang ASC");
-                        while($b = mysqli_fetch_array($qBrg)){
-                            echo "<option value='".$b['KodeBarang']."'>".$b['KodeBarang']." - ".$b['NamaBarang']." (Rp ".number_format($b['HargaSatuan'],0,',','.').")</option>";
-                        }
-                        ?>
+                        <?php foreach ($barangList as $b): ?>
+                            <option value="<?php echo e($b['KodeBarang']); ?>"
+                                    <?php echo ($b['KodeBarang'] === $kodeBarang) ? 'selected' : ''; ?>>
+                                <?php echo e($b['KodeBarang'] . ' - ' . $b['NamaBarang'] . ' (' . format_rupiah($b['HargaSatuan']) . ')'); ?>
+                            </option>
+                        <?php endforeach; ?>
                     </select>
                 </div>
                 <div class="form-group">
-                    <label class="form-label">Banyaknya (Jumlah)</label>
-                    <input type="number" name="JumlahBarang" class="form-control" placeholder="Tentukan Jumlah" min="1" required>
+                    <label class="form-label" for="JumlahBarang">Banyaknya (Jumlah)</label>
+                    <input type="number" id="JumlahBarang" name="JumlahBarang" class="form-control"
+                           min="1" value="<?php echo e($jumlahBarang); ?>" placeholder="Tentukan Jumlah" required>
                 </div>
                 <div class="form-actions">
-                    <button type="submit" name="proses" class="btn btn-primary" style="background: #22c55e; border-color: #22c55e;"><i class="fas fa-plus"></i> Tambah ke Nota</button>
-                    <a href="fakturdetaillihat.php?NoFaktur=<?php echo $NoFaktur; ?>" class="btn btn-secondary"><i class="fas fa-arrow-left"></i> Batal</a>
+                    <button type="submit" name="proses" class="btn btn-success">
+                        <i class="fas fa-plus"></i> Tambah ke Nota
+                    </button>
+                    <a href="<?php echo e($backUrl); ?>" class="btn btn-secondary">
+                        <i class="fas fa-arrow-left"></i> Batal
+                    </a>
                 </div>
             </form>
         </div>
     </div>
 </div>
-</div><!-- end main-content -->
-</body>
-</html>
+
+<?php include __DIR__ . '/../config/footer.php'; ?>

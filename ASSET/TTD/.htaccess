@@ -1,0 +1,14 @@
+# Blokir eksekusi skrip di folder upload (kompatibel shared hosting: tanpa php_flag)
+<FilesMatch "\.(php|phtml|php3|php4|php5|phps|pl|py|jsp|asp|sh|cgi)$">
+    Require all denied
+</FilesMatch>
+
+# File TTD lama tanpa ekstensi (mis. 0002_PNG) tetap disajikan sebagai gambar
+<IfModule mod_mime.c>
+    <FilesMatch "^[0-9]+_PNG$">
+        ForceType image/png
+    </FilesMatch>
+    <FilesMatch "^[0-9]+_(JPG|JPEG)$">
+        ForceType image/jpeg
+    </FilesMatch>
+</IfModule>

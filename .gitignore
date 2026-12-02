@@ -93,3 +93,12 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 package-lock.json
+
+# ===========================
+# Kredensial & data runtime (JANGAN di-commit)
+# ===========================
+config/database.php
+config/credentials.php
+config/login_attempts.json
+ASSET/TTD/ttd_*.png
+ASSET/TTD/ttd_*.jpg

@@ -8,32 +8,26 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
-        
         body {
             font-family: 'Inter', sans-serif;
-            background-color: #f8fafc; /* Minimalist soft background */
-            color: #0f172a; /* Dark text */
+            background-color: #f8fafc;
+            color: #0f172a;
             min-height: 100vh;
             display: flex;
             flex-direction: column;
             overflow-x: hidden;
         }
-
-        /* Minimalist Navbar */
-        nav {
+        header nav {
             display: flex;
             justify-content: space-between;
             align-items: center;
             padding: 24px 60px;
-            background: transparent;
         }
-
         .logo-container {
             display: flex;
             align-items: center;
             gap: 12px;
         }
-
         .logo-icon {
             width: 36px; height: 36px;
             background: #f97316;
@@ -41,18 +35,15 @@
             display: flex; align-items: center; justify-content: center;
             font-size: 16px; color: #fff;
         }
-
         .logo-title {
             font-size: 15px; font-weight: 700; letter-spacing: 0.5px; color: #0f172a;
         }
         .logo-title span { color: #f97316; }
-
         .nav-links {
             display: flex;
             gap: 32px;
             align-items: center;
         }
-
         .nav-links a {
             text-decoration: none;
             color: #64748b;
@@ -60,12 +51,7 @@
             font-weight: 500;
             transition: color 0.2s;
         }
-
-        .nav-links a:hover {
-            color: #0f172a;
-        }
-
-        /* Minimalist Hero Section */
+        .nav-links a:hover { color: #0f172a; }
         .hero {
             display: flex;
             align-items: center;
@@ -73,7 +59,6 @@
             padding: 20px 40px;
             flex: 1;
         }
-
         .hero-content {
             text-align: center;
             max-width: 600px;
@@ -83,7 +68,6 @@
             box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03);
             border: 1px solid #f1f5f9;
         }
-
         .badge {
             display: inline-block;
             background: #fff7ed;
@@ -95,7 +79,6 @@
             letter-spacing: 0.5px;
             margin-bottom: 24px;
         }
-
         .hero-title {
             font-size: 42px;
             font-weight: 700;
@@ -104,23 +87,17 @@
             margin-bottom: 20px;
             letter-spacing: -0.5px;
         }
-        
-        .hero-title span {
-            color: #f97316;
-        }
-
+        .hero-title span { color: #f97316; }
         .hero-description {
             color: #64748b;
             font-size: 15px;
             margin-bottom: 36px;
             line-height: 1.6;
-            font-weight: 400;
         }
-
         .btn-login {
             display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-            background: #0f172a; 
-            color: white;
+            background: #0f172a;
+            color: #fff;
             text-decoration: none;
             padding: 14px 36px;
             border-radius: 10px;
@@ -128,23 +105,18 @@
             font-size: 14px;
             transition: all 0.2s ease;
         }
-
         .btn-login:hover {
             background: #1e293b;
             transform: translateY(-1px);
         }
-
-        /* Footer for minimal look */
-        .footer {
+        footer.footer {
             text-align: center;
             padding: 24px;
             font-size: 12px;
             color: #94a3b8;
         }
-
-        /* Responsive Design */
         @media (max-width: 600px) {
-            nav { padding: 20px; justify-content: center; }
+            header nav { padding: 20px; justify-content: center; }
             .nav-links { display: none; }
             .hero { padding: 20px; }
             .hero-content { padding: 40px 20px; }
@@ -153,33 +125,35 @@
     </style>
 </head>
 <body>
+    <header>
+        <nav>
+            <div class="logo-container">
+                <div class="logo-icon"><i class="fas fa-cog"></i></div>
+                <div class="logo-title">TOKO <span>ADI MOTOR</span></div>
+            </div>
+            <div class="nav-links">
+                <a href="index.php">Beranda</a>
+                <a href="login.php">Masuk Sistem</a>
+            </div>
+        </nav>
+    </header>
 
-    <nav>
-        <div class="logo-container">
-            <div class="logo-icon"><i class="fas fa-cog"></i></div>
-            <div class="logo-title">TOKO <span>ADI MOTOR</span></div>
-        </div>
-        <div class="nav-links">
-            <a href="#">Beranda</a>
-            <a href="#">Produk</a>
-            <a href="#">Kontak</a>
-        </div>
-    </nav>
-
-    <div class="hero">
+    <main class="hero">
         <div class="hero-content">
             <div class="badge">Suku Cadang Berkualitas</div>
             <h1 class="hero-title">Solusi Kebutuhan <span>Otomotif</span> Anda</h1>
-            <p class="hero-description">Menyediakan berbagai macam suku cadang (sparepart) kendaraan terlengkap dengan mutu terjamin untuk menunjang performa kendaraan kesayangan Anda.</p>
+            <p class="hero-description">
+                Menyediakan berbagai macam suku cadang (sparepart) kendaraan terlengkap dengan mutu terjamin
+                untuk menunjang performa kendaraan kesayangan Anda.
+            </p>
             <a href="login.php" class="btn-login">
                 Masuk Sistem <i class="fas fa-arrow-right"></i>
             </a>
         </div>
-    </div>
+    </main>
 
-    <div class="footer">
-        &copy; 2026 Toko Adi Motor. Seluruh hak cipta dilindungi.
-    </div>
-
+    <footer class="footer">
+        &copy; <?php echo date('Y'); ?> Toko Adi Motor. Seluruh hak cipta dilindungi.
+    </footer>
 </body>
 </html>

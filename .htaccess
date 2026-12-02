@@ -1,0 +1,32 @@
+# ==========================================================
+# .htaccess root - Toko Adi Motor (Apache / LiteSpeed shared hosting)
+# ==========================================================
+
+# Matikan directory listing
+Options -Indexes
+
+# Blokir akses langsung ke file sensitif: .sql, .txt, .md, .git*
+<FilesMatch "\.(sql|txt|md)$">
+    Require all denied
+</FilesMatch>
+<FilesMatch "^\.git">
+    Require all denied
+</FilesMatch>
+<IfModule mod_alias.c>
+    # Blokir folder .git (dan isinya)
+    RedirectMatch 404 /\.git
+</IfModule>
+
+# Header keamanan
+<IfModule mod_headers.c>
+    Header always set X-Frame-Options "DENY"
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+
+    # Pengecualian: halaman cetak faktur dimuat di iframe tersembunyi milik aplikasi sendiri
+    # (faktur/fakturdetaillihat.php -> fakturcetak.php), sehingga perlu SAMEORIGIN
+    # (hanya halaman milik domain yang sama; domain lain tetap tidak boleh membingkai).
+    <Files "fakturcetak.php">
+        Header always set X-Frame-Options "SAMEORIGIN"
+    </Files>
+</IfModule>
